@@ -11,8 +11,9 @@ using three independent databases, each with its own API and dashboard:
 
 Each database runs its own native transactions. **No transaction spans more than one database.**
 
-> Status: Phase 3 complete: databases and the three APIs are done.
-> The dashboards, architecture diagrams and the exam demo script come in later phases.
+> Status: Phase 5 complete: databases, the three APIs, the three dashboards and the four
+> distinctive features are done. Architecture diagrams, Guided Demonstration Mode and the
+> exam demo script come in later phases.
 > API reference: [docs/API.md](docs/API.md)
 
 ## Running the APIs
@@ -25,6 +26,53 @@ npm test             # automated tests against the *_test databases
 
 Tests use only `reliefnet_test` (MySQL and MongoDB) and `data/reliefnet.test.db`. Before each
 test, the test data is cleared with `DELETE` and re-seeded. The development databases are never touched.
+
+## Running the dashboards
+
+```bash
+npm --prefix web install     # once
+npm run api                  # terminal 1: the three APIs
+npm run web                  # terminal 2: Vite dev server on http://127.0.0.1:5173
+```
+
+| URL | Dashboard | Talks only to |
+|---|---|---|
+| http://127.0.0.1:5173/mysql | Central Command (MySQL) | http://127.0.0.1:4001/api/mysql |
+| http://127.0.0.1:5173/sqlite | Evacuation Kiosk (SQLite) | http://127.0.0.1:4002/api/sqlite |
+| http://127.0.0.1:5173/mongo | Field Reports (MongoDB) | http://127.0.0.1:4003/api/mongo |
+
+The overview page (`/`) only calls the three `/health` endpoints. API URLs can be changed with
+`VITE_MYSQL_API_URL`, `VITE_SQLITE_API_URL` and `VITE_MONGO_API_URL` (see `web/.env.example`).
+
+How a dashboard shows data:
+
+- **No transaction open:** each change is saved immediately (autocommit) and shown as saved.
+- **Start transaction:** the API opens a real database transaction. New changes appear as
+  `PENDING · NEW`, `PENDING · CHANGED` or `PENDING · DELETE`, and the overview tiles show the committed value next to the pending one.
+  The dashboard reads the data twice: inside the transaction and committed, and compares them.
+- **Commit / Rollback:** the result panel shows `COMMITTED` or `ROLLED BACK`, only after the database has answered.
+- **A failing change** (constraint, validation) makes the API roll back the whole transaction; the dashboard shows the database error and `ROLLED BACK`.
+
+### Distinctive features (on every dashboard)
+
+| Feature | Where | What it shows |
+|---|---|---|
+| **Isolation Lens** | Transaction inspector → *Isolation lens* | The API reads the data twice: on the transaction's own connection/handle/session, and on a separate one that sees committed data only. Rows that differ are marked `ONLY IN YOUR TX`, `CHANGED IN YOUR TX` or `DELETED IN YOUR TX`, with the inside value next to the committed one. Each dashboard explains its database's isolation (InnoDB REPEATABLE READ, SQLite WAL + `BEGIN IMMEDIATE`, MongoDB snapshot read concern). |
+| **Before/After Snapshots** | Transaction inspector → *Before / after* | Committed data is captured at BEGIN and again after COMMIT/ROLLBACK, and compared row by row (added, removed, changed fields). After a rollback it shows the database is identical to the BEFORE snapshot. |
+| **Failure Injection** | Side panel *Failure injection* | Sends a real, invalid operation into the open transaction: a MySQL over-transfer (CHECK constraint), a duplicate SQLite distribution (UNIQUE constraint), or a MongoDB dispatch with `packs: -5` (`$jsonSchema` validator). The database rejects it and the API rolls the whole transaction back. |
+| **Transaction Timeline + Audit Trail** | Transaction inspector → *Timeline*, and the *Audit trail* tab | BEGIN, every operation (pending, failed), and COMMIT/ROLLBACK with time since BEGIN, plus all recent transactions on that API. The timeline is written to the database's own `audit_log` after the transaction ends, so rolled-back attempts are kept. |
+
+### Frontend tests
+
+```bash
+npm run web:test     # unit tests (Vitest + Testing Library)
+npm run web:e2e      # end-to-end tests in Chrome (Playwright)
+```
+
+The end-to-end tests start their own APIs with `RELIEFNET_ENV=test`, refuse to run unless every API
+reports a test database, and reset the test data (`DELETE` + re-seed) before running. Stop any
+running development APIs and Vite server first: the tests do not reuse servers already on ports 4001–4003 or 5173.
+They use the installed Google Chrome; no browser is downloaded.
 
 ## Prerequisites
 

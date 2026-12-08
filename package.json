@@ -2,7 +2,7 @@
   "name": "reliefnet",
   "version": "1.0.0",
   "private": true,
-  "description": "ReliefNet — Disaster Relief Logistics: three independent APIs over MySQL, SQLite and MongoDB with real transactions",
+  "description": "ReliefNet \u2014 Disaster Relief Logistics: three independent APIs over MySQL, SQLite and MongoDB with real transactions",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -20,7 +20,11 @@
     "api:mongo": "node server/mongo-api/server.mjs",
     "api": "concurrently -n mysql,sqlite,mongo -c blue,green,magenta \"npm:api:mysql\" \"npm:api:sqlite\" \"npm:api:mongo\"",
     "test": "vitest run",
-    "test:api": "vitest run tests/mysql-api.test.mjs tests/sqlite-api.test.mjs tests/mongo-api.test.mjs"
+    "test:api": "vitest run tests/mysql-api.test.mjs tests/sqlite-api.test.mjs tests/mongo-api.test.mjs",
+    "web": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "web:test": "npm --prefix web test",
+    "web:e2e": "npm --prefix web run test:e2e"
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",
