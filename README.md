@@ -11,8 +11,8 @@ using three independent databases, each with its own API and dashboard:
 
 Each database runs its own native transactions. **No transaction spans more than one database.**
 
-> Status: Phase 5 complete: databases, the three APIs, the three dashboards and the four
-> distinctive features are done. Architecture diagrams, Guided Demonstration Mode and the
+> Status: Phase 6 complete: databases, APIs, dashboards, the four distinctive features and the
+> full test suite are done (test report: [docs/TESTING.md](docs/TESTING.md)). Architecture diagrams, Guided Demonstration Mode and the
 > exam demo script come in later phases.
 > API reference: [docs/API.md](docs/API.md)
 
@@ -67,6 +67,7 @@ How a dashboard shows data:
 ```bash
 npm run web:test     # unit tests (Vitest + Testing Library)
 npm run web:e2e      # end-to-end tests in Chrome (Playwright)
+npm run test:all     # backend + frontend unit + end-to-end
 ```
 
 The end-to-end tests start their own APIs with `RELIEFNET_ENV=test`, refuse to run unless every API

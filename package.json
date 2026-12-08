@@ -24,7 +24,8 @@
     "web": "npm --prefix web run dev",
     "web:build": "npm --prefix web run build",
     "web:test": "npm --prefix web test",
-    "web:e2e": "npm --prefix web run test:e2e"
+    "web:e2e": "npm --prefix web run test:e2e",
+    "test:all": "npm test && npm run web:test && npm run web:e2e"
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",
