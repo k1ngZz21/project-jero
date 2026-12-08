@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Secrets — real credentials live only in .env (see .env.example)
+.env
+.env.*
+!.env.example
+
+# Local database files (SQLite) and data directories
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+
+# Build output / tooling
+dist/
+coverage/
+test-results/
+playwright-report/
+*.log
+.vite/
