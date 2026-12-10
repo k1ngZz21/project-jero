@@ -1,21 +1,27 @@
-# Dependencies
-node_modules/
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
 
-# Secrets — real credentials live only in .env (see .env.example)
+# Node
+node_modules/
+dist/
+
+# Secrets: real credentials live only in each backend's .env
 .env
 .env.*
 !.env.example
 
-# Local database files (SQLite) and data directories
-data/*.db
-data/*.db-wal
-data/*.db-shm
-data/*.db-journal
-
-# Build output / tooling
-dist/
-coverage/
-test-results/
-playwright-report/
+# Runtime data (SQLite files, uploaded photos, logs)
+queuewise/backend/data/*.db
+queuewise/backend/data/*.db-*
+findback/backend/uploads/*
+!findback/backend/uploads/.gitkeep
+logs/
 *.log
-.vite/
+
+# Left over from the archived ReliefNet project (see branch reliefnet-archive)
+data/
+backups/
+web/

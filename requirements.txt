@@ -1,0 +1,18 @@
+# Shared Python environment for the three FastAPI backends (.venv at the project root).
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+email-validator==2.4.0
+python-multipart==0.0.34
+python-dotenv==1.2.4
+bcrypt==5.1.0
+PyJWT==2.15.1
+# FindBack (MySQL)
+PyMySQL==1.2.4
+cryptography==51.0.1
+# RescueLink (MongoDB)
+pymongo==4.20.2
+# QueueWise uses Python's built-in sqlite3 module.
+# Tests
+pytest==9.2.0
+httpx==0.29.0

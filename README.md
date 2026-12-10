@@ -1,128 +1,70 @@
-# ReliefNet — Disaster Relief Logistics
+# FindBack · RescueLink · QueueWise
 
-ReliefNet manages relief inventory, evacuation-center distributions and disaster field reports
-using three independent databases, each with its own API and dashboard:
+This repository holds three independent web systems for the Database Management System lab exam. Each system has its own database, its own FastAPI backend and its own React frontend. Each one runs real COMMIT and ROLLBACK/ABORT transactions.
 
-| Part | Database | Role |
+| System | What it does | Frontend | API (docs at `/docs`) | Database |
+|---|---|---|---|---|
+| **FindBack** | Lost and found, with smart item matching | http://localhost:3000 | http://localhost:8001 | MySQL 8 (`findback`) |
+| **RescueLink** | Emergency response, with responder recommendation | http://localhost:3001 | http://localhost:8002 | MongoDB 7, replica set `rs0` (`rescuelink`) |
+| **QueueWise** | Queue management, with dynamic prioritization | http://localhost:3002 | http://localhost:8003 | SQLite (`queuewise/backend/data/queuewise.db`) |
+
+```
+findback/   backend/ (FastAPI, PyMySQL, sql/schema.sql, setup_db.py, tests/)   frontend/ (React)
+rescuelink/ backend/ (FastAPI, PyMongo, setup_db.py, tests/)                   frontend/ (React + Leaflet)
+queuewise/  backend/ (FastAPI, sqlite3, sql/schema.sql, setup_db.py, tests/)   frontend/ (React)
+docs/       DIAGRAMS.md (architecture, ERDs, flowcharts)  COMPLIANCE.md (checklist + test evidence)
+```
+
+## Requirements
+- Windows, Python 3.12 or newer (tested on 3.14), Node 20 or newer (tested on 24)
+- MySQL 8 on port 3306, plus an account that can create databases and users (used once)
+- MongoDB 7 on port 27017, running as a replica set. Transactions need a replica set. For a single node: start `mongod` with `--replSet rs0`, then run `rs.initiate()` once in `mongosh`.
+
+## Run
+1. Free ports 3000–3002 and 8001–8003. `start-all.bat` refuses to start if any of them is busy.
+2. Run `setup-all.bat` once. It installs the Python and npm packages, then creates:
+   - MySQL databases `findback` and `findback_test`, plus user `findback_app@localhost` with rights only on those two. It asks for the MySQL admin password and does not store it.
+   - MongoDB databases `rescuelink` and `rescuelink_test`, with schema validators and indexes.
+   - The SQLite file `queuewise.db`.
+   - A `.env` file in each backend, with generated secrets. These files are git-ignored.
+   No other database is touched.
+3. Run `start-all.bat`. It opens six windows, one per service. Then run `.venv\Scripts\python check-all.py` to confirm all six answer.
+4. Run `stop-all.bat` to stop them. It only stops processes started from this folder.
+
+## Demo accounts (seed data)
+| System | Account | Password |
 |---|---|---|
-| Central Command | MySQL 8.0 (port 3306) | Warehouses, relief items, inventory, stock transfers |
-| Evacuation Center Kiosk | SQLite (`data/reliefnet.db`) | Families, relief pack stock, distributions |
-| Field Reports | MongoDB 7, single-node replica set `rs0` (Docker) | Incident reports, dispatches |
+| FindBack | admin@findback.local (admin) · maria@findback.local · juan@findback.local | Admin@123 · User@1234 |
+| RescueLink | admin · dispatch (dispatcher) · reporter | Admin@123 · Dispatch@123 · Report@123 |
+| QueueWise | admin · staff | Admin@123 · Staff@123 |
 
-Each database runs its own native transactions. **No transaction spans more than one database.**
+## Transaction demonstrations
+Each frontend has a **Transaction demo** page with two buttons. One runs the real operation to COMMIT. The other forces a failure that the database itself raises. The page then shows the step log, the before and after values, and a verification result. The after values are re-read with a new database connection.
 
-> Status: Phase 6 complete: databases, APIs, dashboards, the four distinctive features and the
-> full test suite are done (test report: [docs/TESTING.md](docs/TESTING.md)). Architecture diagrams, Guided Demonstration Mode and the
-> exam demo script come in later phases.
-> API reference: [docs/API.md](docs/API.md)
-
-## Running the APIs
-
-```bash
-npm run api          # starts all three (MySQL :4001, SQLite :4002, MongoDB :4003)
-npm run api:mysql    # or start them one at a time
-npm test             # automated tests against the *_test databases
-```
-
-Tests use only `reliefnet_test` (MySQL and MongoDB) and `data/reliefnet.test.db`. Before each
-test, the test data is cleared with `DELETE` and re-seeded. The development databases are never touched.
-
-## Running the dashboards
-
-```bash
-npm --prefix web install     # once
-npm run api                  # terminal 1: the three APIs
-npm run web                  # terminal 2: Vite dev server on http://127.0.0.1:5173
-```
-
-| URL | Dashboard | Talks only to |
+| System | Operation | How the forced failure happens |
 |---|---|---|
-| http://127.0.0.1:5173/mysql | Central Command (MySQL) | http://127.0.0.1:4001/api/mysql |
-| http://127.0.0.1:5173/sqlite | Evacuation Kiosk (SQLite) | http://127.0.0.1:4002/api/sqlite |
-| http://127.0.0.1:5173/mongo | Field Reports (MongoDB) | http://127.0.0.1:4003/api/mongo |
+| FindBack | Claim approval | The recovery-log insert references a user that does not exist, so MySQL raises error 1452 (foreign key). |
+| RescueLink | Responder assignment | Resource stock is driven below 0, so the `$jsonSchema` validator raises error 121. |
+| QueueWise | Serve next customer | A history row with action `'teleported'` fails the SQLite CHECK constraint. |
 
-The overview page (`/`) only calls the three `/health` endpoints. API URLs can be changed with
-`VITE_MYSQL_API_URL`, `VITE_SQLITE_API_URL` and `VITE_MONGO_API_URL` (see `web/.env.example`).
+In each case, the earlier steps of the transaction have already run when the failure hits, and none of them are saved.
 
-How a dashboard shows data:
-
-- **No transaction open:** each change is saved immediately (autocommit) and shown as saved.
-- **Start transaction:** the API opens a real database transaction. New changes appear as
-  `PENDING · NEW`, `PENDING · CHANGED` or `PENDING · DELETE`, and the overview tiles show the committed value next to the pending one.
-  The dashboard reads the data twice: inside the transaction and committed, and compares them.
-- **Commit / Rollback:** the result panel shows `COMMITTED` or `ROLLED BACK`, only after the database has answered.
-- **A failing change** (constraint, validation) makes the API roll back the whole transaction; the dashboard shows the database error and `ROLLED BACK`.
-
-### Distinctive features (on every dashboard)
-
-| Feature | Where | What it shows |
-|---|---|---|
-| **Isolation Lens** | Transaction inspector → *Isolation lens* | The API reads the data twice: on the transaction's own connection/handle/session, and on a separate one that sees committed data only. Rows that differ are marked `ONLY IN YOUR TX`, `CHANGED IN YOUR TX` or `DELETED IN YOUR TX`, with the inside value next to the committed one. Each dashboard explains its database's isolation (InnoDB REPEATABLE READ, SQLite WAL + `BEGIN IMMEDIATE`, MongoDB snapshot read concern). |
-| **Before/After Snapshots** | Transaction inspector → *Before / after* | Committed data is captured at BEGIN and again after COMMIT/ROLLBACK, and compared row by row (added, removed, changed fields). After a rollback it shows the database is identical to the BEFORE snapshot. |
-| **Failure Injection** | Side panel *Failure injection* | Sends a real, invalid operation into the open transaction: a MySQL over-transfer (CHECK constraint), a duplicate SQLite distribution (UNIQUE constraint), or a MongoDB dispatch with `packs: -5` (`$jsonSchema` validator). The database rejects it and the API rolls the whole transaction back. |
-| **Transaction Timeline + Audit Trail** | Transaction inspector → *Timeline*, and the *Audit trail* tab | BEGIN, every operation (pending, failed), and COMMIT/ROLLBACK with time since BEGIN, plus all recent transactions on that API. The timeline is written to the database's own `audit_log` after the transaction ends, so rolled-back attempts are kept. |
-
-### Frontend tests
-
-```bash
-npm run web:test     # unit tests (Vitest + Testing Library)
-npm run web:e2e      # end-to-end tests in Chrome (Playwright)
-npm run test:all     # backend + frontend unit + end-to-end
+## Tests
 ```
-
-The end-to-end tests start their own APIs with `RELIEFNET_ENV=test`, refuse to run unless every API
-reports a test database, and reset the test data (`DELETE` + re-seed) before running. Stop any
-running development APIs and Vite server first: the tests do not reuse servers already on ports 4001–4003 or 5173.
-They use the installed Google Chrome; no browser is downloaded.
-
-## Prerequisites
-
-- Node.js 22 or newer
-- MySQL Server 8.0 (the project uses port 3306)
-- Docker Desktop (runs MongoDB 7)
-
-## Database setup
-
-1. Copy `.env.example` to `.env` and set `MYSQL_USER` and `MYSQL_PASSWORD`.
-   The account needs permission to create databases and tables.
-2. Install dependencies: `npm install`
-3. Run each setup script. Without `--apply` a script only prints what it would do.
-
-```bash
-# MySQL: creates `reliefnet` and `reliefnet_test`
-node scripts/setup-mysql.mjs --apply
-node scripts/setup-mysql.mjs --test --apply
-
-# SQLite: creates data/reliefnet.db and data/reliefnet.test.db
-node scripts/setup-sqlite.mjs --apply
-node scripts/setup-sqlite.mjs --test --apply
-
-# MongoDB: starts the reliefnet-mongo container, then initiates rs0 and creates collections
-npm run db:mongo:up
-node scripts/setup-mongo.mjs --apply
-node scripts/setup-mongo.mjs --test --apply
+cd findback\backend   && ..\..\.venv\Scripts\python -m pytest -v
+cd rescuelink\backend && ..\..\.venv\Scripts\python -m pytest -v
+cd queuewise\backend  && ..\..\.venv\Scripts\python -m pytest -v
 ```
+The tests use separate test databases (`findback_test`, `rescuelink_test`, `queuewise_test.db`). Results and gaps are listed in [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
-4. Verify:
+## Security
+- Passwords are hashed with bcrypt.
+- Login uses JWT bearer tokens, with role checks on each route.
+- Pydantic validates all input.
+- SQL is always parameterized. MongoDB queries are built from validated fields only.
+- Each API allows CORS only from its own frontend.
+- Uploads are checked by file content and limited to 5 MB.
+- Private claim details are visible to admins only.
+- Credentials are read from git-ignored `.env` files and never sent to the browser.
 
-```bash
-npm run db:verify              # connection + rollback check on the dev databases
-npm run db:verify:test         # same, on the test databases
-npm run db:check-constraints   # proves each failure demo is enforced by the database
-```
-
-### Safety rules built into the setup scripts
-
-- They stop if the target database or file already exists, and change nothing.
-- They only accept the names `reliefnet` and `reliefnet_test`.
-- They never run `DROP` or `TRUNCATE` and never change MySQL users or privileges.
-- `setup-mysql` stops if the server is not MySQL 8.x (for example, XAMPP's MariaDB).
-- MongoDB is bound to `127.0.0.1` only. Never run `docker compose down -v`: it deletes the data volume.
-
-### Why MongoDB runs as a replica set
-
-MongoDB supports multi-document transactions only on a replica set or sharded cluster.
-A standalone `mongod` does not. ReliefNet therefore starts `mongod --replSet rs0` with one member.
-`setup-mongo.mjs` initiates the replica set and proves that a COMMIT persists and an ABORT discards.
-
-The local MongoDB has no authentication. It is reachable only from this computer (`127.0.0.1`).
+The earlier ReliefNet project is kept on the git branch `reliefnet-archive`.
